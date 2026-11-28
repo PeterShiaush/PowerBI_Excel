@@ -78,6 +78,9 @@
       background: #0d1422 !important;
       font-family: 'Inter', 'Noto Sans TC', sans-serif !important;
     }
+    .leaflet-tile-pane {
+      filter: brightness(0.82) invert(1) contrast(1.2) hue-rotate(195deg) saturate(0.8);
+    }
     .leaflet-popup-content-wrapper, .leaflet-popup-tip {
       background: #131a2a !important;
       color: #f1f5f9 !important;
@@ -362,41 +365,9 @@
 
     </section>
 
-    <!-- 4. Filtered Top Transactions Table (明細資料連動預覽) -->
-    <section class="glass-card rounded-2xl p-5">
-      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <div>
-          <h3 class="text-base font-bold text-white flex items-center gap-2">
-            <span class="w-2.5 h-2.5 rounded-full bg-pbi-gold"></span>
-            篩選結果重點交易明細 (Top 8 最高利潤交易紀錄)
-          </h3>
-          <p class="text-xs text-slate-400">即時反映上方切片器與圖表交叉篩選後的原始 Excel 資料列</p>
-        </div>
-        <span id="tableCountBadge" class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700">顯示前 8 筆</span>
-      </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse text-xs sm:text-sm">
-          <thead>
-            <tr class="border-b border-slate-700/80 text-slate-400 uppercase text-[11px] tracking-wider">
-              <th class="py-2.5 px-3">年份 / 月份</th>
-              <th class="py-2.5 px-3">市場區隔 (Segment)</th>
-              <th class="py-2.5 px-3">國家地區 (Country)</th>
-              <th class="py-2.5 px-3">產品 (Product)</th>
-              <th class="py-2.5 px-3 text-right">銷售量 (Units)</th>
-              <th class="py-2.5 px-3 text-right">總銷售額 (Gross Sales)</th>
-              <th class="py-2.5 px-3 text-right">總利潤 (Profit)</th>
-            </tr>
-          </thead>
-          <tbody id="topRecordsTbody" class="divide-y divide-slate-800/70 text-slate-200">
-            <!-- Populated dynamically -->
-          </tbody>
-        </table>
-      </div>
-    </section>
-
     <!-- Footer Note -->
     <footer class="text-center text-xs text-slate-500 pt-2 pb-6">
-      純前端單一 HTML 互動戰情室 • 內建 Chart.js + Leaflet.js + SheetJS 瀏覽器端即時解析引擎（資料完全留在本機瀏覽器，無需後端伺服器）
+      純前端單一 HTML 互動戰情室 • 內建 Chart.js + Leaflet.js + SheetJS 瀏覽器端即時解析引擎
     </footer>
   </main>
 
@@ -789,7 +760,7 @@
         }
       });
 
-      // 4) Leaflet OpenStreetMap Initialization (100% 免費開源，完全無需 API Key)
+      // 4) Leaflet Map Initialization (使用 100% 免費免金鑰且支援本地/沙盒環境的 Esri 公開標準底圖)
       leafletMap = L.map('countryMap', {
         center: [34, -35],
         zoom: 2,
@@ -798,33 +769,10 @@
         zoomControl: true
       });
 
-      const darkBaseLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; OpenStreetMap contributors &copy; CARTO (無需 API Key)',
-        subdomains: 'abcd',
-        maxZoom: 19
-      });
-
-      const osmStandardLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors (無需 API Key)',
-        maxZoom: 19
-      });
-
-      // 預設載入深色底圖，若網路阻擋則自動切換至 OpenStreetMap 官方標準底圖
-      let tileErrorCount = 0;
-      darkBaseLayer.on('tileerror', () => {
-        tileErrorCount++;
-        if (tileErrorCount === 3 && leafletMap.hasLayer(darkBaseLayer)) {
-          leafletMap.removeLayer(darkBaseLayer);
-          osmStandardLayer.addTo(leafletMap);
-        }
-      });
-
-      darkBaseLayer.addTo(leafletMap);
-      L.control.layers(
-        { "深色科技底圖 (Carto Dark)": darkBaseLayer, "標準地圖 (OpenStreetMap)": osmStandardLayer },
-        null,
-        { position: 'topright' }
-      ).addTo(leafletMap);
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
+        maxZoom: 16
+      }).addTo(leafletMap);
 
       mapLayerGroup = L.layerGroup().addTo(leafletMap);
       setTimeout(() => { if (leafletMap) leafletMap.invalidateSize(); }, 250);
@@ -916,44 +864,17 @@
 
       // --- E. Country Profit Leaflet Map ---
       renderCountryMap(filtered);
-
-      // --- F. Top Transactions Table ---
-      renderTopTable(filtered);
-    }
-
-    function renderTopTable(filteredData) {
-      const tbody = document.getElementById('topRecordsTbody');
-      const badge = document.getElementById('tableCountBadge');
-      const topRows = [...filteredData].sort((a, b) => b.Profit - a.Profit).slice(0, 8);
-      badge.textContent = `顯示前 ${topRows.length} 筆（共 ${fmtInt.format(filteredData.length)} 筆符合）`;
-
-      if (topRows.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-slate-500">目前篩選條件下無符合的資料紀錄</td></tr>`;
-        return;
-      }
-
-      tbody.innerHTML = topRows.map(r => `
-        <tr class="hover:bg-slate-800/50 transition">
-          <td class="py-2.5 px-3 font-medium text-slate-300">${r.Year} / ${MONTH_LABELS[(r.MonthNumber || 1) - 1]}</td>
-          <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-md bg-slate-800 text-amber-300 text-xs">${r.Segment}</span></td>
-          <td class="py-2.5 px-3 text-slate-300">${COUNTRY_GEO[r.Country]?.zh || r.Country}</td>
-          <td class="py-2.5 px-3 font-semibold text-pbi-gold">${r.Product}</td>
-          <td class="py-2.5 px-3 text-right tabular-nums">${fmtInt.format(Math.round(r.UnitsSold))}</td>
-          <td class="py-2.5 px-3 text-right tabular-nums text-slate-200">${fmtCurrency.format(r.GrossSales)}</td>
-          <td class="py-2.5 px-3 text-right tabular-nums font-bold ${r.Profit >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${fmtCurrency.format(r.Profit)}</td>
-        </tr>
-      `).join('');
     }
 
     window.filterByCountryFromMap = function(countryName) {
       state.country = (state.country === countryName) ? "ALL" : countryName;
-      document.getElementById('countryFilter').value = state.country;
+      const cntSelect = document.getElementById('countryFilter');
+      if (cntSelect) cntSelect.value = state.country;
       renderDashboard();
     };
 
     function renderCountryMap(filteredData) {
       mapLayerGroup.clearLayers();
-      if (leafletMap) leafletMap.invalidateSize();
 
       const countryAgg = {};
       for (const r of filteredData) {
@@ -985,24 +906,29 @@
           color: '#ffffff',
           weight: 1.5,
           opacity: 0.9,
-          fillOpacity: 0.65
+          fillOpacity: 0.72
         });
 
         const marginPct = stats.sales > 0 ? ((stats.profit / stats.sales) * 100).toFixed(1) : '0.0';
-        const isSelected = state.country === countryName;
+        const isFiltered = state.country === countryName;
+        const safeCountry = countryName.replace(/'/g, "\\'");
+
         const popupHtml = `
           <div style="min-width: 195px; padding: 2px;">
             <div style="font-weight: 800; font-size: 13px; color: #f2c811; margin-bottom: 6px; border-bottom: 1px solid #334155; padding-bottom: 4px;">
               ${geo.zh}
             </div>
-            <div style="font-size: 12px; line-height: 1.6;">
+            <div style="font-size: 12px; line-height: 1.65;">
               <div>總利潤：<strong style="color: #10b981;">${fmtCurrency.format(stats.profit)}</strong></div>
               <div>總銷售額：<strong style="color: #e2e8f0;">${fmtCurrency.format(stats.sales)}</strong></div>
               <div>總銷售量：<strong style="color: #38bdf8;">${fmtInt.format(Math.round(stats.units))}</strong></div>
               <div>平均利潤率：<strong style="color: #fbbf24;">${marginPct}%</strong></div>
             </div>
-            <button onclick="window.filterByCountryFromMap('${countryName.replace(/'/g, "\\'")}')" style="margin-top: 8px; width: 100%; padding: 5px 8px; border-radius: 6px; background: ${isSelected ? '#f43f5e' : '#f2c811'}; color: ${isSelected ? '#fff' : '#0f172a'}; font-weight: 700; font-size: 11px; cursor: pointer; border: none;">
-              ${isSelected ? '取消篩選此國家' : '🔍 僅看此國家數據'}
+            <button
+              onclick="window.filterByCountryFromMap('${safeCountry}')"
+              style="margin-top: 8px; width: 100%; padding: 5px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; background: ${isFiltered ? '#f43f5e' : '#f2c811'}; color: ${isFiltered ? '#ffffff' : '#0f172a'}; border: none;"
+            >
+              ${isFiltered ? '取消國家篩選' : '一鍵篩選此國家'}
             </button>
           </div>
         `;
@@ -1145,6 +1071,11 @@
 
     document.getElementById('excelUploadInput').addEventListener('change', handleExcelUpload);
 
+    window.addEventListener('resize', () => {
+      if (leafletMap) leafletMap.invalidateSize();
+    });
+
+    // Boot application
     window.addEventListener('DOMContentLoaded', () => {
       populateSlicers();
       initChartsAndMap();
