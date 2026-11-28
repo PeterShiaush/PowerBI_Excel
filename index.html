@@ -13,6 +13,8 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <!-- SheetJS (xlsx) -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <!-- QRCode.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -138,6 +140,14 @@
           <span class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span>
           <span id="activeFilterText">篩選中</span>
         </div>
+
+        <button id="openQrModalBtn" type="button" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-cyan-300 border border-cyan-500/40 font-semibold text-xs sm:text-sm shadow transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 013.75 9.375v-4.5zM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 01-1.125-1.125v-4.5zM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0113.5 9.375v-4.5z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 6.75h.75v.75h-.75v-.75zM6.75 16.5h.75v.75h-.75v-.75zM16.5 6.75h.75v.75h-.75v-.75zM13.5 13.5h.75v.75h-.75v-.75zM13.5 19.5h.75v.75h-.75v-.75zM19.5 13.5h.75v.75h-.75v-.75zM19.5 19.5h.75v.75h-.75v-.75zM16.5 16.5h.75v.75h-.75v-.75z" />
+          </svg>
+          <span class="hidden md:inline">手機 QR Code</span>
+        </button>
 
         <label for="excelUploadInput" class="upload-btn-glow cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-pbi-gold to-amber-500 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-bold text-xs sm:text-sm shadow-lg transition transform hover:-translate-y-0.5">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
@@ -376,6 +386,38 @@
     <div class="flex items-start gap-3">
       <div class="w-2.5 h-2.5 mt-1.5 rounded-full bg-pbi-gold shrink-0"></div>
       <div class="text-xs leading-relaxed" id="toastMessage"></div>
+    </div>
+  </div>
+
+  <!-- QR Code Modal for Mobile Demo / Interview -->
+  <div id="qrModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="glass-card rounded-2xl max-w-sm w-full p-6 text-center relative border border-pbi-gold/40">
+      <button id="closeQrModalBtn" type="button" class="absolute top-3.5 right-3.5 text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 cursor-pointer" title="關閉">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+      <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-pbi-gold/15 text-pbi-gold text-xs font-bold mb-2">
+        口試 / 手機即時展示
+      </div>
+      <h3 class="text-lg font-extrabold text-white">掃描 QR Code 開啟戰情室</h3>
+      <p class="text-xs text-slate-400 mt-1 mb-4">使用手機相機掃描下方條碼，即可在行動裝置直接操作互動圖表</p>
+
+      <div class="bg-white p-4 rounded-2xl inline-flex items-center justify-center shadow-lg mx-auto">
+        <div id="qrcodeContainer"></div>
+      </div>
+
+      <div class="mt-4 space-y-2">
+        <input id="qrUrlInput" type="text" value="https://petershiaush.github.io/PowerBI_Excel/" class="w-full bg-[#0b0f19] text-cyan-300 text-xs rounded-xl px-3 py-2 border border-slate-700 text-center focus:outline-none focus:border-pbi-gold" />
+        <div class="flex items-center gap-2">
+          <button id="regenQrBtn" type="button" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 cursor-pointer">
+            更新條碼
+          </button>
+          <button id="copyQrUrlBtn" type="button" class="flex-1 py-2 rounded-xl bg-pbi-gold hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer">
+            複製網址
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1070,6 +1112,56 @@
     });
 
     document.getElementById('excelUploadInput').addEventListener('change', handleExcelUpload);
+
+    // QR Code Modal Controls
+    const qrModal = document.getElementById('qrModal');
+    const qrUrlInput = document.getElementById('qrUrlInput');
+    const qrContainer = document.getElementById('qrcodeContainer');
+
+    function renderQrCode(urlText) {
+      qrContainer.innerHTML = '';
+      new QRCode(qrContainer, {
+        text: urlText.trim() || 'https://petershiaush.github.io/PowerBI_Excel/',
+        width: 192,
+        height: 192,
+        colorDark: '#0b0f19',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.M
+      });
+    }
+
+    document.getElementById('openQrModalBtn').addEventListener('click', () => {
+      const currentHref = window.location.href;
+      if (currentHref.startsWith('http') && !currentHref.includes('localhost') && !currentHref.includes('googleusercontent')) {
+        qrUrlInput.value = currentHref;
+      }
+      renderQrCode(qrUrlInput.value);
+      qrModal.classList.remove('hidden');
+      qrModal.classList.add('flex');
+    });
+
+    document.getElementById('closeQrModalBtn').addEventListener('click', () => {
+      qrModal.classList.add('hidden');
+      qrModal.classList.remove('flex');
+    });
+
+    qrModal.addEventListener('click', (e) => {
+      if (e.target === qrModal) {
+        qrModal.classList.add('hidden');
+        qrModal.classList.remove('flex');
+      }
+    });
+
+    document.getElementById('regenQrBtn').addEventListener('click', () => {
+      renderQrCode(qrUrlInput.value);
+      showToast('📱 已依輸入網址重新產生 QR Code。');
+    });
+
+    document.getElementById('copyQrUrlBtn').addEventListener('click', () => {
+      qrUrlInput.select();
+      document.execCommand('copy');
+      showToast('📋 已複製戰情室網址到剪貼簿！');
+    });
 
     window.addEventListener('resize', () => {
       if (leafletMap) leafletMap.invalidateSize();
