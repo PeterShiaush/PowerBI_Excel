@@ -1,167 +1,1155 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-Hant" class="dark">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Financial Sample - Profit by Country Map</title>
-    <!-- Leaflet CSS -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <!-- 自訂 CSS 樣式檔 -->
-    <link rel="stylesheet" href="style.css" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Financial Intelligence Dashboard — Power BI 級互動數據戰情室</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Leaflet.js CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <!-- SheetJS (xlsx) -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+          },
+          colors: {
+            pbi: {
+              bg: '#0b0f19',
+              card: '#131a2a',
+              cardHover: '#192236',
+              border: '#232f46',
+              gold: '#f2c811',
+              amber: '#f59e0b',
+              cyan: '#06b6d4',
+              teal: '#14b8a6',
+              emerald: '#10b981',
+              rose: '#f43f5e'
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #0b0f19;
+      color: #e2e8f0;
+      background-image:
+        radial-gradient(circle at 15% 10%, rgba(242, 200, 17, 0.06), transparent 32%),
+        radial-gradient(circle at 85% 15%, rgba(6, 182, 212, 0.08), transparent 36%);
+    }
+    .glass-card {
+      background: linear-gradient(145deg, rgba(19, 26, 42, 0.96), rgba(15, 21, 35, 0.92));
+      border: 1px solid rgba(56, 75, 110, 0.45);
+      box-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .glass-card:hover {
+      border-color: rgba(242, 200, 17, 0.4);
+    }
+    .kpi-accent-gold { border-top: 3px solid #f2c811; }
+    .kpi-accent-cyan { border-top: 3px solid #06b6d4; }
+    .kpi-accent-emerald { border-top: 3px solid #10b981; }
+    .kpi-accent-amber { border-top: 3px solid #f59e0b; }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0b0f19; }
+    ::-webkit-scrollbar-thumb { background: #2a3954; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #f2c811; }
+
+    /* Leaflet Dark Popup & Controls */
+    .leaflet-container {
+      background: #0d1422 !important;
+      font-family: 'Inter', 'Noto Sans TC', sans-serif !important;
+    }
+    .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+      background: #131a2a !important;
+      color: #f1f5f9 !important;
+      border: 1px solid #334155;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.6) !important;
+    }
+    .leaflet-control-attribution {
+      background: rgba(11, 15, 25, 0.75) !important;
+      color: #64748b !important;
+      font-size: 10px !important;
+    }
+    .leaflet-control-attribution a { color: #94a3b8 !important; }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(242, 200, 17, 0.35); }
+      50% { box-shadow: 0 0 0 6px rgba(242, 200, 17, 0); }
+    }
+    .upload-btn-glow {
+      animation: pulseGlow 2.8s infinite;
+    }
+  </style>
 </head>
-<body>
+<body class="min-h-screen antialiased selection:bg-pbi-gold selection:text-slate-900">
 
-    <div class="header">
-        <h1>Financial Sample — 視覺 3：依國家/地區劃分的利潤</h1>
-        <p>點擊表格中的國家，地圖將自動平移並聚焦 (Click row to focus map)</p>
-    </div>
+  <!-- Top Navigation & AI Upload Bar -->
+  <header class="sticky top-0 z-50 backdrop-blur-md bg-[#0b0f19]/90 border-b border-slate-800/80">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand Title -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-pbi-gold via-amber-500 to-cyan-500 p-[2px] shadow-lg">
+          <div class="w-full h-full bg-[#0b0f19] rounded-[10px] flex items-center justify-center">
+            <svg class="w-5 h-5 text-pbi-gold" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+            </svg>
+          </div>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+              財務營運決策戰情室
+            </h1>
+            <span class="px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider rounded-full bg-pbi-gold/15 text-pbi-gold border border-pbi-gold/30">
+              Power BI 級純前端版
+            </span>
+          </div>
+          <p id="datasetSubtitle" class="text-xs text-slate-400">
+            資料來源：<span class="text-cyan-400 font-medium">Financial Sample.xlsx</span>（共 700 筆交易紀錄｜點擊長條圖可跨圖表連動篩選）
+          </p>
+        </div>
+      </div>
 
-    <div class="dashboard-grid">
-        <!-- 地圖區域 -->
-        <div class="card">
-            <div class="card-header">
-                <div class="card-title">📍 利潤地理分佈圖 (Profit Map)</div>
-                <button class="btn-reset" onclick="resetMapView()">🌐 重置全景</button>
-            </div>
-            <div id="map"></div>
+      <!-- Right Action: AI Instant Excel Upload + Status -->
+      <div class="flex items-center gap-2.5">
+        <div id="activeFilterBadge" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-950/70 border border-cyan-500/40 text-xs text-cyan-300">
+          <span class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span>
+          <span id="activeFilterText">篩選中</span>
         </div>
 
-        <!-- 表格區域 -->
-        <div class="card">
-            <div class="card-header">
-                <div class="card-title">📊 各國利潤排名與占比（點擊國家可聚焦）</div>
-            </div>
-            <table>
-                <thead>
-                    <tr>
-                        <th>排名</th>
-                        <th>國家 / 地區</th>
-                        <th class="num-col">Profit 的總和 (USD)</th>
-                        <th class="num-col">占比</th>
-                    </tr>
-                </thead>
-                <tbody id="table-body">
-                    <!-- 由 JavaScript 動態生成帶有點擊事件的表格內容 -->
-                </tbody>
-                <tfoot>
-                    <tr style="font-weight: bold; background-color: #f8f9fa;">
-                        <td colspan="2">總計 (Total)</td>
-                        <td class="num-col">$14,778,947.38</td>
-                        <td class="num-col">100.00%</td>
-                    </tr>
-                </tfoot>
-            </table>
-        </div>
+        <label for="excelUploadInput" class="upload-btn-glow cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-pbi-gold to-amber-500 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-bold text-xs sm:text-sm shadow-lg transition transform hover:-translate-y-0.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+          </svg>
+          <span>上傳你自己的 Excel (.xlsx/.csv)</span>
+        </label>
+        <input id="excelUploadInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+      </div>
     </div>
+  </header>
 
-    <!-- Leaflet JS -->
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script>
-        // 全域地圖設定點
-        const initialCenter = [30, 0];
-        const initialZoom = 2;
+  <main class="max-w-[1600px] mx-auto px-4 sm:px-6 py-5 space-y-5">
 
-        // 初始化地圖
-        const map = L.map('map', {
-            center: initialCenter,
-            zoom: initialZoom,
-            zoomSnap: 0.5
+    <!-- 1. Slicers Control Panel (互動切片器列) -->
+    <section class="glass-card rounded-2xl p-4">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-4 sm:gap-6">
+          <!-- Year Slicer Buttons -->
+          <div class="space-y-1">
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              年份切片器 (Year Slicer)
+            </label>
+            <div id="yearButtonsContainer" class="inline-flex rounded-xl bg-[#0b0f19] p-1 border border-slate-700/80">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+
+          <!-- Segment Slicer -->
+          <div class="space-y-1 min-w-[175px]">
+            <label for="segmentFilter" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              市場區隔 (Segment)
+            </label>
+            <select id="segmentFilter" class="w-full bg-[#0b0f19] text-slate-100 text-sm rounded-xl px-3 py-2 border border-slate-700/80 focus:outline-none focus:border-pbi-gold transition">
+              <option value="ALL">全部市場區隔 (All)</option>
+            </select>
+          </div>
+
+          <!-- Country Slicer -->
+          <div class="space-y-1 min-w-[195px]">
+            <label for="countryFilter" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              國家 / 地區 (Country)
+            </label>
+            <select id="countryFilter" class="w-full bg-[#0b0f19] text-slate-100 text-sm rounded-xl px-3 py-2 border border-slate-700/80 focus:outline-none focus:border-cyan-400 transition">
+              <option value="ALL">全部國家地區 (All)</option>
+            </select>
+          </div>
+
+          <!-- Product Cross-Filter Indicator -->
+          <div class="space-y-1">
+            <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              交叉篩選狀態 (Cross-Filter)
+            </span>
+            <div id="productFilterPill" class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-[#0b0f19] border border-slate-700/80 text-sm text-slate-300">
+              <span class="text-xs text-slate-400">產品：</span>
+              <span id="selectedProductLabel" class="font-bold text-pbi-gold">全部產品</span>
+              <button id="clearProductBtn" class="hidden ml-1 text-xs text-rose-400 hover:text-rose-300 font-bold cursor-pointer" title="取消產品篩選">✕</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Reset All Button -->
+        <div class="flex items-center gap-2 ml-auto">
+          <button id="resetAllBtn" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-800/90 hover:bg-rose-500/20 text-slate-200 hover:text-rose-300 border border-slate-700 hover:border-rose-500/50 text-xs sm:text-sm font-semibold transition cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+            </svg>
+            <span>重設所有篩選</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Top KPI Cards (關鍵績效指標卡片) -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <!-- KPI 1: Total Units Sold -->
+      <div class="glass-card kpi-accent-cyan rounded-2xl p-5 relative overflow-hidden">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">總銷售量 (Total Units Sold)</p>
+            <h2 id="kpiUnits" class="mt-2 text-2xl sm:text-3xl font-extrabold text-white tracking-tight tabular-nums">0</h2>
+          </div>
+          <div class="p-2.5 rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" />
+            </svg>
+          </div>
+        </div>
+        <div class="mt-3 flex items-center justify-between text-xs text-slate-400">
+          <span>篩選筆數：<strong id="kpiCount" class="text-slate-200">700</strong> 筆</span>
+          <span class="text-cyan-400 font-medium">件 / 單位</span>
+        </div>
+      </div>
+
+      <!-- KPI 2: Gross Sales -->
+      <div class="glass-card kpi-accent-gold rounded-2xl p-5 relative overflow-hidden">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">總銷售額 (Gross Sales)</p>
+            <h2 id="kpiGrossSales" class="mt-2 text-2xl sm:text-3xl font-extrabold text-pbi-gold tracking-tight tabular-nums">$0</h2>
+          </div>
+          <div class="p-2.5 rounded-xl bg-pbi-gold/10 text-pbi-gold border border-pbi-gold/25">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m-3-2.818l.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+        </div>
+        <div class="mt-3 flex items-center justify-between text-xs text-slate-400">
+          <span>平均單筆銷售：<strong id="kpiAvgSales" class="text-slate-200">$0</strong></span>
+          <span class="text-pbi-gold font-medium">USD 營收</span>
+        </div>
+      </div>
+
+      <!-- KPI 3: Total Profit -->
+      <div class="glass-card kpi-accent-emerald rounded-2xl p-5 relative overflow-hidden">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">總利潤 (Total Profit)</p>
+            <h2 id="kpiProfit" class="mt-2 text-2xl sm:text-3xl font-extrabold text-emerald-400 tracking-tight tabular-nums">$0</h2>
+          </div>
+          <div class="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18L9 11.25l4.306 4.307a11.95 11.95 0 015.814-5.519l2.74-1.22m0 0l-5.94-2.28m5.94 2.28l-2.28 5.941" />
+            </svg>
+          </div>
+        </div>
+        <div class="mt-3 flex items-center justify-between text-xs text-slate-400">
+          <span>最高單月利潤：<strong id="kpiPeakMonth" class="text-slate-200">-</strong></span>
+          <span class="text-emerald-400 font-medium">淨獲利</span>
+        </div>
+      </div>
+
+      <!-- KPI 4: Average Profit Margin -->
+      <div class="glass-card kpi-accent-amber rounded-2xl p-5 relative overflow-hidden">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">平均利潤率 (Profit Margin)</p>
+            <h2 id="kpiMargin" class="mt-2 text-2xl sm:text-3xl font-extrabold text-amber-400 tracking-tight tabular-nums">0.00%</h2>
+          </div>
+          <div class="p-2.5 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6a7.5 7.5 0 107.5 7.5h-7.5V6z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 10.5H21A7.5 7.5 0 0013.5 3v7.5z" />
+            </svg>
+          </div>
+        </div>
+        <div class="mt-3 flex items-center justify-between text-xs text-slate-400">
+          <span>計算公式：Total Profit / Gross Sales</span>
+          <span class="text-amber-400 font-medium">獲利率指標</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Four Core Interactive Charts (2x2 Power BI Layout) -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+      <!-- Chart 1: Monthly Profit Trend Line Chart (7 cols) -->
+      <div class="glass-card rounded-2xl p-5 lg:col-span-7 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="text-base font-bold text-white flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+              各月份利潤趨勢折線圖 (Monthly Profit Trend)
+            </h3>
+            <p class="text-xs text-slate-400">追蹤 1 月至 12 月利潤波動與季節性高峰（懸停檢視精確金額）</p>
+          </div>
+          <span class="text-[11px] px-2.5 py-1 rounded-md bg-slate-800 text-cyan-300 border border-slate-700">時間序列分析</span>
+        </div>
+        <div class="relative flex-1 min-h-[290px]">
+          <canvas id="monthlyProfitChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Chart 2: Product Gross Sales Bar Chart with Cross-Filtering (5 cols) -->
+      <div class="glass-card rounded-2xl p-5 lg:col-span-5 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="text-base font-bold text-white flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-pbi-gold"></span>
+              各產品銷售額橫條圖 (Gross Sales by Product)
+            </h3>
+            <p class="text-xs text-pbi-gold/90 font-medium">💡 點擊任一產品長條，全頁面圖表立即連動篩選！</p>
+          </div>
+          <span class="text-[11px] px-2.5 py-1 rounded-md bg-pbi-gold/15 text-pbi-gold border border-pbi-gold/30">支援交叉篩選</span>
+        </div>
+        <div class="relative flex-1 min-h-[290px]">
+          <canvas id="productSalesChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Chart 3: Segment Share Doughnut Chart (5 cols) -->
+      <div class="glass-card rounded-2xl p-5 lg:col-span-5 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="text-base font-bold text-white flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+              各市場區隔利潤佔比 (Profit by Segment)
+            </h3>
+            <p class="text-xs text-amber-300/90 font-medium">💡 點擊任一市場區隔扇區，亦可連動篩選全頁報表！</p>
+          </div>
+          <span class="text-[11px] px-2.5 py-1 rounded-md bg-slate-800 text-amber-300 border border-slate-700">結構佔比</span>
+        </div>
+        <div class="relative flex-1 min-h-[300px] flex items-center justify-center">
+          <canvas id="segmentDoughnutChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Chart 4: Country Profit Interactive Map via Leaflet.js (7 cols) -->
+      <div class="glass-card rounded-2xl p-5 lg:col-span-7 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 class="text-base font-bold text-white flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+              各國家地區利潤分佈地圖 (Profit by Country — Leaflet + OpenStreetMap)
+            </h3>
+            <p class="text-xs text-slate-400">圓圈面積與色階代表利潤規模，點擊氣泡可檢視詳細數據與一鍵篩選該國</p>
+          </div>
+          <div class="flex items-center gap-2 text-[11px] text-slate-300">
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-pbi-gold inline-block"></span>高利潤</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400 inline-block"></span>中利潤</span>
+          </div>
+        </div>
+        <div id="countryMap" class="w-full h-[310px] rounded-xl border border-slate-700/80 z-10"></div>
+      </div>
+
+    </section>
+
+    <!-- 4. Filtered Top Transactions Table (明細資料連動預覽) -->
+    <section class="glass-card rounded-2xl p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+          <h3 class="text-base font-bold text-white flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-pbi-gold"></span>
+            篩選結果重點交易明細 (Top 8 最高利潤交易紀錄)
+          </h3>
+          <p class="text-xs text-slate-400">即時反映上方切片器與圖表交叉篩選後的原始 Excel 資料列</p>
+        </div>
+        <span id="tableCountBadge" class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700">顯示前 8 筆</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="border-b border-slate-700/80 text-slate-400 uppercase text-[11px] tracking-wider">
+              <th class="py-2.5 px-3">年份 / 月份</th>
+              <th class="py-2.5 px-3">市場區隔 (Segment)</th>
+              <th class="py-2.5 px-3">國家地區 (Country)</th>
+              <th class="py-2.5 px-3">產品 (Product)</th>
+              <th class="py-2.5 px-3 text-right">銷售量 (Units)</th>
+              <th class="py-2.5 px-3 text-right">總銷售額 (Gross Sales)</th>
+              <th class="py-2.5 px-3 text-right">總利潤 (Profit)</th>
+            </tr>
+          </thead>
+          <tbody id="topRecordsTbody" class="divide-y divide-slate-800/70 text-slate-200">
+            <!-- Populated dynamically -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Footer Note -->
+    <footer class="text-center text-xs text-slate-500 pt-2 pb-6">
+      純前端單一 HTML 互動戰情室 • 內建 Chart.js + Leaflet.js + SheetJS 瀏覽器端即時解析引擎（資料完全留在本機瀏覽器，無需後端伺服器）
+    </footer>
+  </main>
+
+  <!-- Toast Notification for Excel Upload -->
+  <div id="toastBanner" class="fixed bottom-5 right-5 z-50 hidden max-w-sm bg-slate-900/95 border border-pbi-gold/60 text-slate-100 px-4 py-3 rounded-xl shadow-2xl backdrop-blur-md">
+    <div class="flex items-start gap-3">
+      <div class="w-2.5 h-2.5 mt-1.5 rounded-full bg-pbi-gold shrink-0"></div>
+      <div class="text-xs leading-relaxed" id="toastMessage"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. EMBEDDED FINANCIAL SAMPLE DATASET (700 Records from Financial Sample.xlsx)
+    // =========================================================================
+    const SEGMENTS_DICT = ["Channel Partners", "Enterprise", "Government", "Midmarket", "Small Business"];
+    const COUNTRIES_DICT = ["Canada", "France", "Germany", "Mexico", "United States of America"];
+    const PRODUCTS_DICT = ["Amarilla", "Carretera", "Montana", "Paseo", "VTT", "Velo"];
+
+    // Compact tuple format: [segIdx, cntIdx, prdIdx, unitsSold, grossSales, profit, monthNum, year]
+    const RAW_TUPLES = [[2,0,1,1618.5,32370,16185,1,2014],[2,2,1,1321,26420,13210,1,2014],[3,1,1,2178,32670,10890,6,2014],[3,2,1,888,13320,4440,6,2014],[3,3,1,2470,37050,12350,6,2014],[2,2,1,1513,529550,136170,12,2014],[3,2,2,921,13815,4605,3,2014],[0,0,2,2518,30216,22662,6,2014],[2,1,2,1899,37980,18990,6,2014],[0,2,2,1545,18540,13905,6,2014],[3,3,2,2470,37050,12350,6,2014],[1,0,2,2665.5,333187.5,13327.5,7,2014],[4,3,2,958,287400,47900,8,2014],[2,2,2,2146,15022,4292,9,2014],[1,0,2,345,43125,1725,10,2013],[3,4,2,615,9225,3075,12,2014],[2,0,3,292,5840,2920,2,2014],[3,3,3,974,14610,4870,2,2014],[0,0,3,2518,30216,22662,6,2014],[2,2,3,1006,352100,90540,6,2014],[0,2,3,367,4404,3303,7,2014],[2,3,3,883,6181,1766,8,2014],[3,1,3,549,8235,2745,9,2013],[4,3,3,788,236400,39400,9,2013],[3,3,3,2472,37080,12360,9,2014],[2,4,3,1143,8001,2286,10,2014],[2,0,3,1725,603750,155250,11,2013],[0,4,3,912,10944,8208,11,2013],[3,0,3,2152,32280,10760,12,2013],[2,0,3,1817,36340,18170,12,2014],[2,2,3,1513,529550,136170,12,2014],[2,3,5,1493,10451,2986,1,2014],[1,1,5,1804,225500,9020,2,2014],[0,2,5,2161,25932,19449,3,2014],[2,2,5,1006,352100,90540,6,2014],[0,2,5,1545,18540,13905,6,2014],[1,4,5,2821,352625,14105,8,2014],[1,0,5,345,43125,1725,10,2013],[4,0,4,2001,600300,100050,2,2014],[0,2,4,2838,34056,25542,4,2014],[3,1,4,2178,32670,10890,6,2014],[3,2,4,888,13320,4440,6,2014],[2,1,4,1527,534450,137430,9,2013],[4,1,4,2151,645300,107550,9,2014],[2,0,4,1817,36340,18170,12,2014],[2,1,0,2750,962500,247500,2,2014],[0,4,0,1953,23436,17577,4,2014],[1,2,0,4219.5,527437.5,21097.5,4,2014],[2,1,0,1899,37980,18990,6,2014],[2,2,0,1686,11802,3372,7,2014],[0,4,0,2141,25692,19269,8,2014],[2,4,0,1143,8001,2286,10,2014],[3,4,0,615,9225,3075,12,2014],[2,1,3,3945,27615,7613.85,1,2014],[3,1,3,2296,34440,11135.6,2,2014],[2,1,3,1030,7210,1987.9,5,2014],[2,1,5,639,4473,1233.27,11,2014],[2,0,4,1326,9282,2559.18,3,2014],[0,4,1,1858,22296,16499.04,2,2014],[2,3,1,1210,423500,104665,3,2014],[2,4,1,2529,17703,4880.97,7,2014],[0,0,1,1445,17340,12831.6,9,2014],[1,4,1,330,41250,1237.5,9,2013],[0,1,1,2671,32052,23718.48,9,2014],[0,2,1,766,9192,6802.08,10,2013],[4,3,1,494,148200,23218,10,2013],[2,3,1,1397,488950,120840.5,10,2014],[2,1,1,2155,754250,186407.5,12,2014],[3,3,2,2214,33210,10737.9,3,2014],[4,4,2,2301,690300,108147,4,2014],[2,1,2,1375.5,27510,13479.9,7,2014],[2,0,2,1830,12810,3531.9,8,2014],[4,4,2,2498,749400,117406,9,2013],[1,4,2,663,82875,2486.25,10,2013],[3,4,3,1514,22710,7342.9,2,2014],[2,4,3,4492.5,31447.5,8670.52,4,2014],[1,4,3,727,90875,2726.25,6,2014],[1,1,3,787,98375,2951.25,6,2014],[1,3,3,1823,227875,6836.25,7,2014],[3,2,3,747,11205,3622.95,9,2014],[0,2,3,766,9192,6802.08,10,2013],[4,4,3,2905,871500,136535,11,2014],[2,1,3,2155,754250,186407.5,12,2014],[2,1,5,3864,77280,37867.2,4,2014],[2,3,5,362,2534,698.66,5,2014],[1,0,5,923,115375,3461.25,8,2014],[1,4,5,663,82875,2486.25,10,2013],[2,0,5,2092,14644,4037.56,11,2013],[2,2,4,263,1841,507.59,3,2014],[2,0,4,943.5,330225,81612.75,4,2014],[1,4,4,727,90875,2726.25,6,2014],[1,1,4,787,98375,2951.25,6,2014],[4,2,4,986,295800,46342,9,2014],[4,3,4,494,148200,23218,10,2013],[2,3,4,1397,488950,120840.5,10,2014],[1,1,4,1744,218000,6540,11,2014],[0,4,0,1989,23868,17662.32,9,2013],[3,1,0,321,4815,1556.85,11,2013],[1,0,1,742.5,92812.5,1856.25,4,2014],[0,0,1,1295,15540,11344.2,10,2014],[4,2,1,214,64200,9416,10,2013],[2,1,1,2145,15015,3989.7,11,2013],[2,0,1,2852,998200,236716,12,2014],[0,4,2,1142,13704,10003.92,6,2014],[2,4,2,1566,31320,15033.6,10,2014],[0,3,2,690,8280,6044.4,11,2014],[1,3,2,1660,207500,4150,11,2013],[3,0,3,2363,35445,11106.1,2,2014],[4,1,3,918,275400,40392,5,2014],[4,2,3,1728,518400,76032,5,2014],[0,4,3,1142,13704,10003.92,6,2014],[1,3,3,662,82750,1655,6,2014],[0,0,3,1295,15540,11344.2,10,2014],[1,2,3,809,101125,2022.5,10,2013],[1,3,3,2145,268125,5362.5,10,2013],[0,1,3,1785,21420,15636.6,11,2013],[4,0,3,1916,574800,84304,12,2014],[2,0,3,2852,998200,236716,12,2014],[1,0,3,2729,341125,6822.5,12,2014],[3,4,3,1925,28875,9047.5,12,2013],[2,4,3,2013,14091,3744.18,12,2013],[0,1,3,1055,12660,9241.8,12,2014],[0,3,3,1084,13008,9495.84,12,2014],[2,4,5,1566,31320,15033.6,10,2014],[2,2,5,2966,1038100,246178,10,2013],[2,2,5,2877,1006950,238791,10,2014],[1,2,5,809,101125,2022.5,10,2013],[1,3,5,2145,268125,5362.5,10,2013],[0,1,5,1055,12660,9241.8,12,2014],[2,3,5,544,10880,5222.4,12,2013],[0,3,5,1084,13008,9495.84,12,2014],[1,3,4,662,82750,1655,6,2014],[4,2,4,214,64200,9416,10,2013],[2,2,4,2877,1006950,238791,10,2014],[1,0,4,2729,341125,6822.5,12,2014],[2,4,4,266,93100,22078,12,2013],[2,3,4,1940,679000,161020,12,2013],[4,2,0,259,77700,11396,3,2014],[4,3,0,1101,330300,48444,3,2014],[1,2,0,2276,284500,5690,5,2014],[2,2,0,2966,1038100,246178,10,2013],[2,4,0,1236,24720,11865.6,11,2014],[2,1,0,941,18820,9033.6,11,2014],[4,0,0,1916,574800,84304,12,2014],[1,1,1,4243.5,530437.5,5304.38,4,2014],[2,2,1,2580,51600,24252,4,2014],[4,2,1,689,206700,28249,6,2014],[0,4,1,1947,23364,16822.08,9,2014],[0,0,1,908,10896,7845.12,12,2013],[2,2,2,1958,13706,3504.82,2,2014],[0,1,2,1901,22812,16424.64,6,2014],[2,1,2,544,3808,973.76,9,2014],[2,2,2,1797,628950,142861.5,9,2013],[1,1,2,1287,160875,1608.75,12,2014],[1,2,2,1706,213250,2132.5,12,2014],[4,1,3,2434.5,730350,99814.5,1,2014],[1,0,3,1774,221750,2217.5,3,2014],[0,1,3,1901,22812,16424.64,6,2014],[4,2,3,689,206700,28249,6,2014],[1,2,3,1570,196250,1962.5,6,2014],[0,4,3,1369.5,16434,11832.48,7,2014],[1,0,3,2009,251125,2511.25,10,2014],[3,2,3,1945,29175,8849.75,10,2013],[1,1,3,1287,160875,1608.75,12,2014],[1,2,3,1706,213250,2132.5,12,2014],[1,0,5,2009,251125,2511.25,10,2014],[4,4,4,2844,853200,116604,2,2014],[0,3,4,1916,22992,16554.24,4,2014],[1,2,4,1570,196250,1962.5,6,2014],[4,0,4,1874,562200,76834,8,2014],[2,3,4,1642,574700,130539,8,2014],[3,2,4,1945,29175,8849.75,10,2013],[2,0,1,831,16620,7811.4,5,2014],[2,3,3,1760,12320,3150.4,9,2013],[2,0,5,3850.5,77010,36194.7,4,2014],[0,2,4,2479,29748,21418.56,1,2014],[3,3,2,2031,30465,8936.4,10,2014],[3,3,3,2031,30465,8936.4,10,2014],[3,1,3,2261,33915,9948.4,12,2013],[2,4,5,736,14720,6771.2,9,2013],[2,0,1,2851,19957,4903.72,10,2013],[4,2,1,2021,606300,76798,10,2014],[2,4,1,274,95900,20824,12,2014],[3,0,2,1967,29505,8654.8,3,2014],[4,2,2,1859,557700,70642,8,2014],[2,0,2,2851,19957,4903.72,10,2013],[4,2,2,2021,606300,76798,10,2014],[1,3,2,1138,142250,0,12,2014],[2,0,3,4251,29757,7311.72,1,2014],[1,2,3,795,99375,0,3,2014],[4,2,3,1414.5,424350,53751,4,2014],[4,4,3,2918,875400,110884,5,2014],[2,4,3,3450,1207500,262200,7,2014],[1,1,3,2988,373500,0,7,2014],[3,0,3,218,3270,959.2,9,2014],[2,0,3,2074,41480,19080.8,9,2014],[2,4,3,1056,21120,9715.2,9,2014],[3,4,3,671,10065,2952.4,10,2013],[3,3,3,1514,22710,6661.6,10,2013],[2,4,3,274,95900,20824,12,2014],[1,3,3,1138,142250,0,12,2014],[0,4,5,1465,17580,12481.8,3,2014],[2,0,5,2646,52920,24343.2,9,2013],[2,1,5,2177,761950,165452,10,2014],[0,1,4,866,10392,7378.32,5,2014],[2,4,4,349,122150,26524,9,2013],[2,1,4,2177,761950,165452,10,2014],[3,3,4,1514,22710,6661.6,10,2013],[2,3,0,1865,652750,141740,2,2014],[1,3,0,1074,134250,0,4,2014],[2,2,0,1907,667450,144932,9,2014],[3,4,0,671,10065,2952.4,10,2013],[2,0,0,1778,622300,135128,12,2013],[2,2,2,1159,8113,1912.35,10,2013],[2,2,3,1372,9604,2263.8,1,2014],[2,0,3,2349,16443,3875.85,9,2013],[2,3,3,2689,18823,4436.85,10,2014],[0,0,3,2431,29172,20420.4,12,2014],[0,0,5,2431,29172,20420.4,12,2014],[2,3,4,2689,18823,4436.85,10,2014],[2,3,0,1683,11781,2776.95,7,2014],[0,3,0,1123,13476,9433.2,8,2014],[2,2,0,1159,8113,1912.35,10,2013],[0,1,1,1865,22380,15666,2,2014],[0,2,1,1116,13392,9374.4,2,2014],[2,1,1,1563,31260,14067,5,2014],[4,4,1,991,297300,34685,6,2014],[2,2,1,1016,7112,1676.4,11,2013],[3,3,1,2791,41865,11861.75,11,2014],[2,4,1,570,3990,940.5,12,2014],[2,1,1,2487,17409,4103.55,12,2014],[2,1,2,1384.5,484575,100376.25,1,2014],[1,4,2,3627,453375,-4533.75,7,2014],[2,3,2,720,252000,52200,9,2013],[0,2,2,2342,28104,19672.8,11,2014],[4,3,2,1100,330000,38500,12,2013],[2,1,3,1303,26060,11727,2,2014],[1,4,3,2992,374000,-3740,3,2014],[1,1,3,2385,298125,-2981.25,3,2014],[4,3,3,1607,482100,56245,4,2014],[2,4,3,2327,16289,3839.55,5,2014],[4,4,3,991,297300,34685,6,2014],[2,4,3,602,210700,43645,6,2014],[3,1,3,2620,39300,11135,9,2014],[2,0,3,1228,429800,89030,10,2013],[2,0,3,1389,27780,12501,10,2013],[1,4,3,861,107625,-1076.25,10,2014],[1,1,3,704,88000,-880,10,2013],[2,0,3,1802,36040,16218,12,2013],[2,4,3,2663,53260,23967,12,2014],[2,1,3,2136,14952,3524.4,12,2013],[3,2,3,2116,31740,8993,12,2013],[3,4,5,555,8325,2358.75,1,2014],[3,3,5,2861,42915,12159.25,1,2014],[1,2,5,807,100875,-1008.75,2,2014],[2,4,5,602,210700,43645,6,2014],[2,4,5,2832,56640,25488,8,2014],[2,1,5,1579,31580,14211,8,2014],[1,4,5,861,107625,-1076.25,10,2014],[1,1,5,704,88000,-880,10,2013],[2,1,5,1033,20660,9297,12,2013],[4,2,5,1250,375000,43750,12,2014],[2,0,4,1389,27780,12501,10,2013],[2,4,4,1265,25300,11385,11,2013],[2,2,4,2297,45940,20673,11,2013],[2,4,4,2663,53260,23967,12,2014],[2,4,4,570,3990,940.5,12,2014],[2,1,4,2487,17409,4103.55,12,2014],[2,2,0,1350,472500,97875,2,2014],[2,0,0,552,193200,40020,8,2014],[2,0,0,1228,429800,89030,10,2013],[4,2,0,1250,375000,43750,12,2014],[3,1,3,3801,57015,15584.1,4,2014],[2,4,1,1117.5,22350,9834,1,2014],[3,0,1,2844,42660,11660.4,6,2014],[0,3,1,562,6744,4653.36,9,2014],[0,0,1,2299,27588,19035.72,10,2013],[3,4,1,2030,30450,8323,11,2014],[2,4,1,263,1841,415.54,11,2013],[1,2,1,887,110875,-2217.5,12,2013],[2,3,2,980,343000,67620,4,2014],[2,2,2,1460,511000,100740,5,2014],[2,1,2,1403,9821,2216.74,10,2013],[0,4,2,2723,32676,22546.44,11,2014],[2,1,3,1496,523600,103224,6,2014],[0,0,3,2299,27588,19035.72,10,2013],[2,4,3,727,254450,50163,10,2013],[1,0,5,952,119000,-2380,2,2014],[1,4,5,2755,344375,-6887.5,2,2014],[3,2,5,1530,22950,6273,5,2014],[2,1,5,1496,523600,103224,6,2014],[2,3,5,1498,10486,2366.84,6,2014],[4,1,5,1221,366300,39072,10,2013],[2,1,5,2076,726600,143244,10,2013],[3,0,4,2844,42660,11660.4,6,2014],[2,3,4,1498,10486,2366.84,6,2014],[4,1,4,1221,366300,39072,10,2013],[2,3,4,1123,22460,9882.4,11,2013],[4,0,4,2436,730800,77952,12,2013],[1,1,0,1987.5,248437.5,-4968.75,1,2014],[2,3,0,1679,587650,115851,9,2014],[2,4,0,727,254450,50163,10,2013],[2,1,0,1403,9821,2216.74,10,2013],[2,1,0,2076,726600,143244,10,2013],[2,1,2,1757,35140,15461.6,10,2013],[3,4,3,2198,32970,9011.8,8,2014],[3,2,3,1743,26145,7146.3,8,2014],[3,4,3,1153,17295,4727.3,10,2014],[2,1,3,1757,35140,15461.6,10,2013],[2,2,5,1001,20020,8808.8,8,2014],[2,3,5,1333,9331,2106.14,11,2014],[3,4,4,1153,17295,4727.3,10,2014],[0,3,1,727,8724,5932.32,2,2014],[0,0,1,1884,22608,15373.44,8,2014],[2,3,1,1834,36680,15772.4,9,2013],[0,3,2,2340,28080,19094.4,1,2014],[0,1,2,2342,28104,19110.72,11,2014],[2,1,3,1031,7217,1556.81,9,2013],[3,0,5,1262,18930,4984.9,5,2014],[2,0,5,1135,7945,1713.85,6,2014],[2,4,5,547,3829,825.97,11,2014],[2,0,5,1582,11074,2388.82,12,2014],[0,1,4,1738.5,20862,14186.16,4,2014],[0,2,4,2215,26580,18074.4,9,2013],[2,0,4,1582,11074,2388.82,12,2014],[2,0,0,1135,7945,1713.85,6,2014],[2,4,1,1761,616350,115345.5,3,2014],[4,1,1,448,134400,12992,6,2014],[4,1,1,2181,654300,63249,10,2014],[2,1,2,1976,39520,16993.6,10,2014],[4,1,2,2181,654300,63249,10,2014],[1,2,2,2500,312500,-9375,11,2013],[4,0,3,1702,510600,49358,5,2014],[4,1,3,448,134400,12992,6,2014],[1,2,3,3513,439125,-13173.75,7,2014],[3,1,3,2101,31515,8298.95,8,2014],[3,4,3,2931,43965,11577.45,9,2013],[2,1,3,1535,30700,13201,9,2014],[4,2,3,1123,336900,32567,9,2013],[4,0,3,1404,421200,40716,11,2013],[0,3,3,2763,33156,22546.08,11,2013],[2,2,3,2125,14875,3208.75,12,2013],[4,1,5,1659,497700,48111,7,2014],[2,3,5,609,12180,5237.4,8,2014],[1,2,5,2087,260875,-7826.25,9,2014],[2,1,5,1976,39520,16993.6,10,2014],[2,4,5,1421,28420,12220.6,12,2013],[4,4,5,1372,411600,39788,12,2014],[2,2,5,588,11760,5056.8,12,2013],[0,0,4,3244.5,38934,26475.12,1,2014],[4,1,4,959,287700,27811,2,2014],[4,3,4,2747,824100,79663,2,2014],[1,0,0,1645,205625,-6168.75,5,2014],[2,1,0,2876,1006600,188378,9,2014],[1,2,0,994,124250,-3727.5,9,2013],[2,0,0,1118,22360,9614.8,11,2014],[4,4,0,1372,411600,39788,12,2014],[2,0,2,488,3416,702.72,2,2014],[2,4,2,1282,25640,10768.8,6,2014],[2,0,3,257,1799,370.08,5,2014],[2,4,0,1282,25640,10768.8,6,2014],[1,3,1,1540,192500,-7700,8,2014],[3,1,1,490,7350,1862,11,2014],[2,3,1,1362,476700,84444,12,2014],[3,1,2,2501,37515,9503.8,3,2014],[2,0,2,708,14160,5947.2,6,2014],[2,2,2,645,12900,5418,7,2014],[4,1,2,1562,468600,40612,8,2014],[4,0,2,1283,384900,33358,9,2013],[3,2,2,711,10665,2701.8,12,2014],[1,3,3,1114,139250,-5570,3,2014],[2,2,3,1259,8813,1812.96,4,2014],[2,2,3,1095,7665,1576.8,5,2014],[2,2,3,1366,27320,11474.4,6,2014],[4,3,3,2460,738000,63960,6,2014],[2,4,3,678,4746,976.32,8,2014],[2,2,3,1598,11186,2301.12,8,2014],[2,2,3,2409,16863,3468.96,9,2013],[2,2,3,1934,38680,16245.6,9,2014],[2,3,3,2993,59860,25141.2,9,2014],[2,2,3,2146,751100,133052,11,2013],[2,3,3,1946,13622,2802.24,12,2013],[2,3,3,1362,476700,84444,12,2014],[0,0,5,598,7176,4807.92,3,2014],[2,4,5,2907,20349,4186.08,6,2014],[2,2,5,2338,16366,3366.72,6,2014],[4,1,5,386,115800,10036,11,2013],[4,3,5,635,190500,16510,12,2014],[2,1,4,574.5,201075,35619,4,2014],[2,2,4,2338,16366,3366.72,6,2014],[2,1,4,381,133350,23622,8,2014],[2,2,4,422,147700,26164,8,2014],[4,0,4,2134,640200,55484,9,2014],[4,4,4,808,242400,21008,12,2013],[2,0,0,708,14160,5947.2,6,2014],[2,4,0,2907,20349,4186.08,6,2014],[2,2,0,1366,27320,11474.4,6,2014],[4,3,0,2460,738000,63960,6,2014],[2,2,0,1520,30400,12768,11,2014],[3,2,0,711,10665,2701.8,12,2014],[0,3,0,1375,16500,11055,12,2013],[4,3,0,635,190500,16510,12,2014],[2,4,4,436.5,8730,3666.6,7,2014],[4,0,1,1094,328200,25162,6,2014],[0,3,1,367,4404,2906.64,10,2013],[4,0,2,3802.5,1140750,87457.5,4,2014],[2,1,2,1666,583100,97461,5,2014],[4,1,2,322,96600,7406,9,2013],[0,0,2,2321,27852,18382.32,11,2014],[1,1,2,1857,232125,-11606.25,11,2013],[2,0,2,1611,11277,2207.07,12,2013],[1,4,2,2797,349625,-17481.25,12,2014],[4,2,2,334,100200,7682,12,2013],[4,3,3,2565,769500,58995,1,2014],[2,3,3,2417,845950,141394.5,1,2014],[3,4,3,3675,55125,13413.75,4,2014],[4,0,3,1094,328200,25162,6,2014],[3,1,3,1227,18405,4478.55,10,2014],[0,3,3,367,4404,2906.64,10,2013],[4,1,3,1324,397200,30452,11,2014],[0,2,3,1775,21300,14058,11,2013],[1,4,3,2797,349625,-17481.25,12,2014],[3,3,5,245,3675,894.25,5,2014],[4,0,5,3793.5,1138050,87250.5,7,2014],[2,2,5,1307,457450,76459.5,7,2014],[1,0,5,567,70875,-3543.75,9,2014],[1,3,5,2110,263750,-13187.5,9,2014],[2,0,5,1269,444150,74236.5,10,2014],[0,4,4,1956,23472,15491.52,1,2014],[4,2,4,2659,797700,61157,2,2014],[2,4,4,1351.5,473025,79062.75,4,2014],[0,2,4,880,10560,6969.6,5,2014],[4,4,4,1867,560100,42941,9,2014],[0,1,4,2234,26808,17693.28,9,2013],[3,1,4,1227,18405,4478.55,10,2014],[1,3,4,877,109625,-5481.25,11,2014],[2,4,0,2071,724850,121153.5,9,2014],[2,0,0,1269,444150,74236.5,10,2014],[3,2,0,970,14550,3540.5,11,2013],[2,3,0,1694,33880,13890.8,11,2014],[2,2,1,663,13260,5436.6,5,2014],[2,0,1,819,5733,1122.03,7,2014],[0,2,1,1580,18960,12513.6,9,2014],[2,3,1,521,3647,713.77,12,2014],[2,4,3,973,19460,7978.6,3,2014],[2,3,3,1038,20760,8511.6,6,2014],[2,2,3,360,2520,493.2,10,2014],[0,1,5,1967,23604,15578.64,3,2014],[3,3,5,2628,39420,9592.2,4,2014],[2,2,4,360,2520,493.2,10,2014],[2,1,4,2682,53640,21992.4,11,2013],[2,3,4,521,3647,713.77,12,2014],[2,3,0,1038,20760,8511.6,6,2014],[3,0,0,1630.5,24457.5,5951.32,7,2014],[0,1,0,306,3672,2423.52,12,2013],[0,4,1,386,4632,3010.8,10,2013],[2,4,2,2328,16296,3026.4,9,2014],[0,4,3,386,4632,3010.8,10,2013],[1,4,1,3445.5,430687.5,-25841.25,4,2014],[1,1,1,1482,185250,-11115,12,2013],[2,4,2,2313,809550,127215,5,2014],[1,4,2,1804,225500,-13530,11,2013],[3,1,2,2072,31080,7252,12,2014],[2,1,3,1954,39080,15632,3,2014],[4,3,3,591,177300,11820,5,2014],[3,1,3,2167,32505,7584.5,10,2013],[2,2,3,241,4820,1928,10,2014],[3,2,5,681,10215,2383.5,1,2014],[3,2,5,510,7650,1785,4,2014],[3,4,5,790,11850,2765,5,2014],[2,1,5,639,223650,35145,7,2014],[1,4,5,1596,199500,-11970,9,2014],[4,4,5,2294,688200,45880,10,2013],[2,2,5,241,4820,1928,10,2014],[2,2,5,2665,18655,3464.5,11,2014],[1,0,5,1916,239500,-14370,12,2013],[4,1,5,853,255900,17060,12,2014],[1,3,4,341,42625,-2557.5,5,2014],[3,3,4,641,9615,2243.5,7,2014],[2,4,4,2807,982450,154385,8,2014],[4,3,4,432,129600,8640,9,2014],[4,4,4,2294,688200,45880,10,2013],[3,1,4,2167,32505,7584.5,10,2013],[1,0,4,2529,316125,-18967.5,11,2014],[2,2,4,1870,654500,102850,12,2013],[1,4,0,579,72375,-4342.5,1,2014],[2,0,0,2240,784000,123200,2,2014],[4,4,0,2993,897900,59860,3,2014],[0,0,0,3520.5,42246,27459.9,4,2014],[2,3,0,2039,40780,16312,5,2014],[0,2,0,2574,30888,20077.2,8,2014],[2,0,0,707,247450,38885,9,2014],[3,1,0,2072,31080,7252,12,2014],[4,1,0,853,255900,17060,12,2014],[0,1,1,1198,14376,9200.64,10,2013],[2,1,3,2532,17724,3114.36,4,2014],[0,1,3,1198,14376,9200.64,10,2013],[3,0,5,384,5760,1286.4,1,2014],[0,2,5,472,5664,3624.96,10,2014],[2,4,4,1579,11053,1942.17,3,2014],[0,3,4,1005,12060,7718.4,9,2013],[3,4,0,3199.5,47992.5,10718.32,7,2014],[0,2,0,472,5664,3624.96,10,2014],[0,0,1,1937,23244,14876.16,2,2014],[2,2,1,792,277200,40788,3,2014],[4,2,1,2811,843300,47787,7,2014],[1,1,1,2441,305125,-21358.75,10,2014],[3,0,1,1560,23400,5226,11,2013],[2,3,1,2706,18942,3328.38,11,2013],[2,2,2,766,268100,39449,1,2014],[2,2,2,2992,59840,23337.6,10,2013],[3,3,2,2157,32355,7225.95,12,2014],[4,0,3,873,261900,14841,1,2014],[2,3,3,1122,22440,8751.6,3,2014],[2,0,3,2104.5,736575,108381.75,7,2014],[0,0,3,4026,48312,30919.68,7,2014],[0,1,3,2425.5,29106,18627.84,7,2014],[2,0,3,2394,47880,18673.2,8,2014],[3,3,3,1984,29760,6646.4,8,2014],[1,1,3,2441,305125,-21358.75,10,2014],[2,2,3,2992,59840,23337.6,10,2013],[4,0,3,1366,409800,23222,11,2014],[2,1,5,2805,56100,21879,9,2013],[3,3,5,655,9825,2194.25,9,2013],[2,3,5,344,120400,17716,10,2013],[2,0,5,1808,12656,2223.84,11,2014],[0,1,4,1734,20808,13317.12,1,2014],[1,3,4,554,69250,-4847.5,1,2014],[2,0,4,2935,58700,22893,11,2013],[1,2,0,3165,395625,-27693.75,1,2014],[2,3,0,2629,52580,20506.2,1,2014],[1,1,0,1433,179125,-12538.75,5,2014],[1,3,0,947,118375,-8286.25,9,2013],[2,3,0,344,120400,17716,10,2013],[3,3,0,2157,32355,7225.95,12,2014],[2,4,3,380,2660,467.4,9,2013],[2,3,1,886,310100,42528,6,2014],[1,0,1,2416,302000,-24160,9,2013],[1,3,1,2156,269500,-21560,10,2014],[3,0,1,2689,40335,8604.8,11,2014],[3,4,2,677,10155,2166.4,3,2014],[4,1,2,1773,531900,24822,4,2014],[2,3,2,2420,16940,2807.2,9,2014],[2,0,2,2734,19138,3171.44,10,2014],[2,3,2,1715,34300,13034,10,2013],[4,1,2,1186,355800,16604,12,2013],[4,4,3,3495,1048500,48930,1,2014],[2,3,3,886,310100,42528,6,2014],[1,3,3,2156,269500,-21560,10,2014],[2,3,3,905,18100,6878,10,2014],[2,3,3,1715,34300,13034,10,2013],[2,1,3,1594,557900,76512,11,2014],[4,2,3,1359,407700,19026,11,2014],[4,3,3,2150,645000,30100,11,2014],[2,3,3,1197,418950,57456,11,2014],[3,3,3,380,5700,1216,12,2013],[2,3,3,1233,24660,9370.8,12,2014],[2,3,5,1395,488250,66960,7,2014],[2,4,5,986,345100,47328,10,2014],[2,3,5,905,18100,6878,10,2014],[0,0,4,2109,25308,15944.04,5,2014],[3,1,4,3874.5,58117.5,12398.4,7,2014],[2,0,4,623,218050,29904,9,2013],[2,4,4,986,345100,47328,10,2014],[1,4,4,2387,298375,-23870,11,2014],[2,3,4,1233,24660,9370.8,12,2014],[2,4,0,270,94500,12960,2,2014],[2,1,0,3421.5,23950.5,3968.94,7,2014],[2,0,0,2734,19138,3171.44,10,2014],[3,4,0,2548,38220,8153.6,11,2013],[2,1,1,2521.5,50430,19163.4,1,2014],[0,3,2,2661,31932,20117.16,5,2014],[2,2,3,1531,30620,11635.6,12,2014],[2,1,4,1491,10437,1729.56,3,2014],[2,2,4,1531,30620,11635.6,12,2014],[0,0,0,2761,33132,20873.16,9,2013],[3,4,1,2567,38505,7829.35,6,2014],[3,4,4,2567,38505,7829.35,6,2014],[2,0,1,923,323050,41073.5,3,2014],[2,1,1,1790,626500,79655,3,2014],[2,2,1,442,8840,3270.8,9,2013],[2,4,2,982.5,343875,43721.25,1,2014],[2,4,2,1298,9086,1414.82,2,2014],[0,3,2,604,7248,4493.76,6,2014],[2,3,2,2255,45100,16687,7,2014],[2,0,2,1249,24980,9242.6,10,2014],[2,4,3,1438.5,10069.5,1567.96,1,2014],[4,2,3,807,242100,8877,1,2014],[2,4,3,2641,52820,19543.4,2,2014],[2,2,3,2708,54160,20039.2,2,2014],[2,0,3,2632,921200,117124,6,2014],[1,0,3,1583,197875,-17808.75,6,2014],[0,3,3,571,6852,4248.24,7,2014],[2,1,3,2696,18872,2938.64,8,2014],[3,0,3,1565,23475,4773.25,10,2014],[2,0,3,1249,24980,9242.6,10,2014],[2,2,3,357,124950,15886.5,11,2014],[0,2,3,1013,12156,7536.72,12,2014],[3,1,5,3997.5,59962.5,12192.38,1,2014],[2,0,5,2632,921200,117124,6,2014],[2,1,5,1190,8330,1297.1,6,2014],[0,3,5,604,7248,4493.76,6,2014],[3,2,5,660,9900,2013,9,2013],[0,3,5,410,4920,3050.4,10,2014],[4,3,5,2605,781500,28655,11,2013],[0,2,5,1013,12156,7536.72,12,2014],[1,0,4,1583,197875,-17808.75,6,2014],[3,0,4,1565,23475,4773.25,10,2014],[1,0,0,1659,207375,-18663.75,1,2014],[2,1,0,1190,8330,1297.1,6,2014],[0,3,0,410,4920,3050.4,10,2014],[0,2,0,1770,21240,13168.8,12,2013],[2,3,1,2579,51580,18568.8,4,2014],[2,4,1,1743,34860,12549.6,5,2014],[2,4,1,2996,20972,3055.92,10,2013],[2,2,1,280,1960,285.6,12,2014],[2,1,2,293,2051,298.86,2,2014],[2,4,2,2996,20972,3055.92,10,2013],[3,2,3,278,4170,806.2,2,2014],[2,0,3,2428,48560,17481.6,3,2014],[3,4,3,1767,26505,5124.3,9,2014],[0,1,3,1393,16716,10196.76,10,2014],[2,2,4,280,1960,285.6,12,2014],[0,1,0,1393,16716,10196.76,10,2014],[0,4,0,2015,24180,14749.8,12,2013],[4,3,1,801,240300,6408,7,2014],[1,1,1,1023,127875,-12787.5,9,2013],[4,0,1,1496,448800,11968,10,2014],[4,4,1,1010,303000,8080,10,2014],[3,2,1,1513,22695,4387.7,11,2014],[3,0,1,2300,34500,6670,12,2014],[1,3,1,2821,352625,-35262.5,12,2013],[2,0,2,2227.5,779625,91327.5,1,2014],[2,2,2,1199,419650,49159,4,2014],[2,0,2,200,70000,8200,5,2014],[2,0,2,388,2716,395.76,9,2014],[2,3,2,1727,12089,1761.54,10,2013],[3,0,2,2300,34500,6670,12,2014],[2,3,3,260,5200,1872,2,2014],[3,0,3,2470,37050,7163,9,2013],[3,0,3,1743,26145,5054.7,10,2013],[0,4,3,2914,34968,21330.48,10,2014],[2,1,3,1731,12117,1765.62,10,2014],[2,0,3,700,245000,28700,11,2014],[0,0,3,2222,26664,16265.04,11,2013],[2,4,3,1177,411950,48257,11,2014],[2,1,3,1922,672700,78802,11,2013],[1,3,5,1575,196875,-19687.5,2,2014],[2,4,5,606,12120,4363.2,4,2014],[4,4,5,2460,738000,19680,7,2014],[4,0,5,269,80700,2152,10,2013],[4,2,5,2536,760800,20288,11,2013],[2,3,4,2903,20321,2961.06,3,2014],[4,4,4,2541,762300,20328,8,2014],[4,0,4,269,80700,2152,10,2013],[4,0,4,1496,448800,11968,10,2014],[4,4,4,1010,303000,8080,10,2014],[2,1,4,1281,448350,52521,12,2013],[4,0,0,888,266400,7104,3,2014],[1,4,0,2844,355500,-35550,5,2014],[0,1,0,2475,29700,18117,8,2014],[3,0,0,1743,26145,5054.7,10,2013],[0,4,0,2914,34968,21330.48,10,2014],[2,1,0,1731,12117,1765.62,10,2014],[2,3,0,1727,12089,1761.54,10,2013],[3,3,0,1870,28050,5423,11,2013],[1,1,1,1174,146750,-16142.5,8,2014],[1,2,1,2767,345875,-38046.25,8,2014],[1,2,1,1085,135625,-14918.75,10,2014],[4,3,2,546,163800,2730,10,2014],[2,2,3,1158,23160,8106,3,2014],[3,0,3,1614,24210,4438.5,4,2014],[2,3,3,2535,17745,2408.25,4,2014],[2,3,3,2851,997850,106912.5,5,2014],[3,0,3,2559,38385,7037.25,8,2014],[2,4,3,267,5340,1869,10,2013],[1,2,3,1085,135625,-14918.75,10,2014],[3,2,3,1175,17625,3231.25,10,2014],[2,4,3,2007,702450,75262.5,11,2013],[2,3,3,2151,752850,80662.5,11,2013],[0,4,3,914,10968,6580.8,12,2014],[2,1,3,293,5860,2051,12,2014],[0,3,5,500,6000,3600,3,2014],[3,1,5,2826,42390,7771.5,5,2014],[1,1,5,663,82875,-9116.25,9,2014],[4,4,5,2574,772200,12870,11,2013],[1,4,5,2438,304750,-33522.5,12,2013],[0,4,5,914,10968,6580.8,12,2014],[2,0,4,865.5,17310,6058.5,7,2014],[3,2,4,492,7380,1353,7,2014],[2,4,4,267,5340,1869,10,2013],[3,2,4,1175,17625,3231.25,10,2014],[1,0,4,2954,369250,-40617.5,11,2013],[1,2,4,552,69000,-7590,11,2014],[2,1,4,293,5860,2051,12,2014],[4,1,0,2475,742500,12375,3,2014],[4,3,0,546,163800,2730,10,2014],[2,3,2,1368,9576,1299.6,2,2014],[2,0,3,723,5061,686.85,4,2014],[0,4,4,1806,21672,13003.2,5,2014]];
+
+    const INITIAL_DATA = RAW_TUPLES.map(t => ({
+      Segment: SEGMENTS_DICT[t[0]],
+      Country: COUNTRIES_DICT[t[1]],
+      Product: PRODUCTS_DICT[t[2]],
+      UnitsSold: t[3],
+      GrossSales: t[4],
+      Profit: t[5],
+      MonthNumber: t[6],
+      Year: t[7]
+    }));
+
+    // Country Coordinates & Chinese Labels for Leaflet Map
+    const COUNTRY_GEO = {
+      "United States of America": { lat: 39.8283, lng: -98.5795, zh: "美國 (USA)" },
+      "USA": { lat: 39.8283, lng: -98.5795, zh: "美國 (USA)" },
+      "Canada": { lat: 56.1304, lng: -106.3468, zh: "加拿大 (Canada)" },
+      "France": { lat: 46.2276, lng: 2.2137, zh: "法國 (France)" },
+      "Germany": { lat: 51.1657, lng: 10.4515, zh: "德國 (Germany)" },
+      "Mexico": { lat: 23.6345, lng: -102.5528, zh: "墨西哥 (Mexico)" },
+      "United Kingdom": { lat: 55.3781, lng: -3.4360, zh: "英國 (UK)" },
+      "Japan": { lat: 36.2048, lng: 138.2529, zh: "日本 (Japan)" },
+      "Taiwan": { lat: 23.6978, lng: 120.9605, zh: "台灣 (Taiwan)" },
+      "China": { lat: 35.8617, lng: 104.1954, zh: "中國 (China)" },
+      "Australia": { lat: -25.2744, lng: 133.7751, zh: "澳洲 (Australia)" },
+      "Brazil": { lat: -14.2350, lng: -51.9253, zh: "巴西 (Brazil)" },
+      "India": { lat: 20.5937, lng: 78.9629, zh: "印度 (India)" }
+    };
+
+    const MONTH_LABELS = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"];
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    let dataset = [...INITIAL_DATA];
+    let state = {
+      year: "ALL",
+      segment: "ALL",
+      country: "ALL",
+      product: "ALL" // Cross-filtered via Bar Chart click
+    };
+
+    // Chart & Map Instances
+    let monthlyChart = null;
+    let productChart = null;
+    let segmentChart = null;
+    let leafletMap = null;
+    let mapLayerGroup = null;
+
+    // Previous KPI values for smooth number tweening
+    let prevKpis = { units: 0, gross: 0, profit: 0, margin: 0 };
+
+    // =========================================================================
+    // 3. FORMATTING & ANIMATION HELPERS
+    // =========================================================================
+    const fmtInt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+    const fmtCurrency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+    const fmtCompactUSD = (val) => {
+      const abs = Math.abs(val);
+      const sign = val < 0 ? "-" : "";
+      if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(2)}M`;
+      if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(1)}K`;
+      return `${sign}$${abs.toFixed(0)}`;
+    };
+
+    function animateValue(el, start, end, duration, formatter) {
+      const startTime = performance.now();
+      function update(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const ease = 1 - Math.pow(1 - progress, 3);
+        const current = start + (end - start) * ease;
+        el.textContent = formatter(current);
+        if (progress < 1) {
+          requestAnimationFrame(update);
+        } else {
+          el.textContent = formatter(end);
+        }
+      }
+      requestAnimationFrame(update);
+    }
+
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      const text = document.getElementById('toastMessage');
+      text.innerHTML = msg;
+      banner.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => banner.classList.add('hidden'), 5000);
+    }
+
+    // =========================================================================
+    // 4. SLICER INITIALIZATION & FILTERING LOGIC
+    // =========================================================================
+    function populateSlicers() {
+      const years = Array.from(new Set(dataset.map(d => d.Year))).filter(Boolean).sort((a, b) => a - b);
+      const yearContainer = document.getElementById('yearButtonsContainer');
+      yearContainer.innerHTML = '';
+
+      const allYears = ['ALL', ...years];
+      allYears.forEach(yr => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.year = String(yr);
+        btn.textContent = yr === 'ALL' ? '全部年份' : String(yr);
+        btn.className = 'year-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer';
+        btn.addEventListener('click', () => {
+          state.year = String(yr);
+          updateYearButtonStyles();
+          renderDashboard();
+        });
+        yearContainer.appendChild(btn);
+      });
+      updateYearButtonStyles();
+
+      const segments = Array.from(new Set(dataset.map(d => d.Segment))).filter(Boolean).sort();
+      const segSelect = document.getElementById('segmentFilter');
+      segSelect.innerHTML = '<option value="ALL">全部市場區隔 (All)</option>';
+      segments.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s;
+        opt.textContent = s;
+        segSelect.appendChild(opt);
+      });
+
+      const countries = Array.from(new Set(dataset.map(d => d.Country))).filter(Boolean).sort();
+      const cntSelect = document.getElementById('countryFilter');
+      cntSelect.innerHTML = '<option value="ALL">全部國家地區 (All)</option>';
+      countries.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c;
+        const zh = COUNTRY_GEO[c]?.zh;
+        opt.textContent = zh ? zh : c;
+        cntSelect.appendChild(opt);
+      });
+    }
+
+    function updateYearButtonStyles() {
+      document.querySelectorAll('.year-btn').forEach(btn => {
+        if (btn.dataset.year === state.year) {
+          btn.className = 'year-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-pbi-gold text-slate-950 shadow transition cursor-pointer';
+        } else {
+          btn.className = 'year-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:text-white hover:bg-slate-800/70 transition cursor-pointer';
+        }
+      });
+    }
+
+    function getFilteredData(ignoreProduct = false) {
+      return dataset.filter(row => {
+        if (state.year !== "ALL" && String(row.Year) !== state.year) return false;
+        if (state.segment !== "ALL" && row.Segment !== state.segment) return false;
+        if (state.country !== "ALL" && row.Country !== state.country) return false;
+        if (!ignoreProduct && state.product !== "ALL" && row.Product !== state.product) return false;
+        return true;
+      });
+    }
+
+    function updateFilterStatusUI() {
+      const prodLabel = document.getElementById('selectedProductLabel');
+      const clearProdBtn = document.getElementById('clearProductBtn');
+      if (state.product !== "ALL") {
+        prodLabel.textContent = state.product;
+        clearProdBtn.classList.remove('hidden');
+      } else {
+        prodLabel.textContent = "全部產品";
+        clearProdBtn.classList.add('hidden');
+      }
+
+      const activeFilters = [];
+      if (state.year !== "ALL") activeFilters.push(`年份: ${state.year}`);
+      if (state.segment !== "ALL") activeFilters.push(`區隔: ${state.segment}`);
+      if (state.country !== "ALL") activeFilters.push(`國家: ${state.country}`);
+      if (state.product !== "ALL") activeFilters.push(`產品: ${state.product}`);
+
+      const badge = document.getElementById('activeFilterBadge');
+      const badgeText = document.getElementById('activeFilterText');
+      if (activeFilters.length > 0) {
+        badge.classList.remove('hidden');
+        badge.classList.add('flex');
+        badgeText.textContent = activeFilters.join(' ｜ ');
+      } else {
+        badge.classList.add('hidden');
+        badge.classList.remove('flex');
+      }
+    }
+
+    // =========================================================================
+    // 5. INITIALIZE CHARTS & LEAFLET MAP
+    // =========================================================================
+    function initChartsAndMap() {
+      Chart.defaults.color = '#94a3b8';
+      Chart.defaults.font.family = "'Inter', 'Noto Sans TC', sans-serif";
+
+      // 1) Monthly Profit Trend Line Chart
+      const ctxLine = document.getElementById('monthlyProfitChart').getContext('2d');
+      const lineGrad = ctxLine.createLinearGradient(0, 0, 0, 300);
+      lineGrad.addColorStop(0, 'rgba(6, 182, 212, 0.35)');
+      lineGrad.addColorStop(1, 'rgba(6, 182, 212, 0.0)');
+
+      monthlyChart = new Chart(ctxLine, {
+        type: 'line',
+        data: {
+          labels: MONTH_LABELS,
+          datasets: [{
+            label: '月度總利潤 (Profit)',
+            data: Array(12).fill(0),
+            borderColor: '#06b6d4',
+            backgroundColor: lineGrad,
+            borderWidth: 3,
+            pointBackgroundColor: '#f2c811',
+            pointBorderColor: '#0b0f19',
+            pointBorderWidth: 2,
+            pointRadius: 5,
+            pointHoverRadius: 7,
+            fill: true,
+            tension: 0.35
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#131a2a',
+              titleColor: '#f2c811',
+              bodyColor: '#f1f5f9',
+              borderColor: '#334155',
+              borderWidth: 1,
+              padding: 12,
+              callbacks: {
+                label: (ctx) => ` 總利潤: ${fmtCurrency.format(ctx.parsed.y)}`
+              }
+            }
+          },
+          scales: {
+            x: { grid: { color: 'rgba(51, 65, 85, 0.25)' } },
+            y: {
+              grid: { color: 'rgba(51, 65, 85, 0.35)' },
+              ticks: { callback: (v) => fmtCompactUSD(v) }
+            }
+          }
+        }
+      });
+
+      // 2) Product Gross Sales Horizontal Bar Chart (with Cross-Filtering!)
+      const ctxBar = document.getElementById('productSalesChart').getContext('2d');
+      productChart = new Chart(ctxBar, {
+        type: 'bar',
+        data: {
+          labels: [],
+          datasets: [{
+            label: '總銷售額 (Gross Sales)',
+            data: [],
+            backgroundColor: [],
+            borderColor: [],
+            borderWidth: 1.5,
+            borderRadius: 6,
+            barPercentage: 0.68
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          onHover: (event, elements) => {
+            event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+          },
+          onClick: (event, elements) => {
+            if (!elements.length) return;
+            const idx = elements[0].index;
+            const clickedProduct = productChart.data.labels[idx];
+            state.product = (state.product === clickedProduct) ? "ALL" : clickedProduct;
+            renderDashboard();
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#131a2a',
+              titleColor: '#f2c811',
+              bodyColor: '#f1f5f9',
+              borderColor: '#334155',
+              borderWidth: 1,
+              padding: 12,
+              callbacks: {
+                label: (ctx) => ` 銷售額: ${fmtCurrency.format(ctx.parsed.x)}`,
+                afterLabel: () => ' (點擊可連動篩選全頁圖表)'
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { color: 'rgba(51, 65, 85, 0.35)' },
+              ticks: { callback: (v) => fmtCompactUSD(v) }
+            },
+            y: {
+              grid: { display: false },
+              ticks: { color: '#e2e8f0', font: { weight: '600' } }
+            }
+          }
+        }
+      });
+
+      // 3) Segment Profit Share Doughnut Chart
+      const ctxDoughnut = document.getElementById('segmentDoughnutChart').getContext('2d');
+      segmentChart = new Chart(ctxDoughnut, {
+        type: 'doughnut',
+        data: {
+          labels: [],
+          datasets: [{
+            data: [],
+            backgroundColor: [
+              '#f2c811', // Power BI Gold
+              '#06b6d4', // Cyan
+              '#10b981', // Emerald
+              '#f59e0b', // Amber
+              '#8b5cf6'  // Violet
+            ],
+            borderColor: '#131a2a',
+            borderWidth: 3,
+            hoverOffset: 8
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '62%',
+          onHover: (event, elements) => {
+            event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+          },
+          onClick: (event, elements) => {
+            if (!elements.length) return;
+            const idx = elements[0].index;
+            const clickedSeg = segmentChart.data.labels[idx];
+            state.segment = (state.segment === clickedSeg) ? "ALL" : clickedSeg;
+            document.getElementById('segmentFilter').value = state.segment;
+            renderDashboard();
+          },
+          plugins: {
+            legend: {
+              position: 'right',
+              labels: {
+                color: '#cbd5e1',
+                padding: 14,
+                usePointStyle: true,
+                pointStyle: 'circle',
+                font: { size: 12, weight: '500' }
+              }
+            },
+            tooltip: {
+              backgroundColor: '#131a2a',
+              titleColor: '#f2c811',
+              bodyColor: '#f1f5f9',
+              borderColor: '#334155',
+              borderWidth: 1,
+              padding: 12,
+              callbacks: {
+                label: (ctx) => {
+                  const total = ctx.dataset.data.reduce((a, b) => a + Math.max(0, b), 0);
+                  const val = ctx.parsed;
+                  const pct = total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
+                  return ` ${ctx.label}: ${fmtCurrency.format(val)} (${pct}%)`;
+                },
+                afterLabel: () => ' (點擊可連動篩選此市場區隔)'
+              }
+            }
+          }
+        }
+      });
+
+      // 4) Leaflet OpenStreetMap Initialization (100% 免費開源，完全無需 API Key)
+      leafletMap = L.map('countryMap', {
+        center: [34, -35],
+        zoom: 2,
+        minZoom: 1,
+        maxZoom: 6,
+        zoomControl: true
+      });
+
+      const darkBaseLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap contributors &copy; CARTO (無需 API Key)',
+        subdomains: 'abcd',
+        maxZoom: 19
+      });
+
+      const osmStandardLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors (無需 API Key)',
+        maxZoom: 19
+      });
+
+      // 預設載入深色底圖，若網路阻擋則自動切換至 OpenStreetMap 官方標準底圖
+      let tileErrorCount = 0;
+      darkBaseLayer.on('tileerror', () => {
+        tileErrorCount++;
+        if (tileErrorCount === 3 && leafletMap.hasLayer(darkBaseLayer)) {
+          leafletMap.removeLayer(darkBaseLayer);
+          osmStandardLayer.addTo(leafletMap);
+        }
+      });
+
+      darkBaseLayer.addTo(leafletMap);
+      L.control.layers(
+        { "深色科技底圖 (Carto Dark)": darkBaseLayer, "標準地圖 (OpenStreetMap)": osmStandardLayer },
+        null,
+        { position: 'topright' }
+      ).addTo(leafletMap);
+
+      mapLayerGroup = L.layerGroup().addTo(leafletMap);
+      setTimeout(() => { if (leafletMap) leafletMap.invalidateSize(); }, 250);
+    }
+
+    // =========================================================================
+    // 6. RENDER & UPDATE DASHBOARD
+    // =========================================================================
+    function renderDashboard() {
+      updateFilterStatusUI();
+
+      const filtered = getFilteredData(false);
+      const productContextData = getFilteredData(true);
+
+      // --- A. KPI Calculations & Animated Counters ---
+      let totalUnits = 0;
+      let totalGross = 0;
+      let totalProfit = 0;
+
+      for (const r of filtered) {
+        totalUnits += r.UnitsSold;
+        totalGross += r.GrossSales;
+        totalProfit += r.Profit;
+      }
+
+      const avgSales = filtered.length > 0 ? totalGross / filtered.length : 0;
+      const profitMargin = totalGross !== 0 ? (totalProfit / totalGross) * 100 : 0;
+
+      animateValue(document.getElementById('kpiUnits'), prevKpis.units, totalUnits, 450, v => fmtInt.format(Math.round(v)));
+      animateValue(document.getElementById('kpiGrossSales'), prevKpis.gross, totalGross, 450, v => fmtCurrency.format(v));
+      animateValue(document.getElementById('kpiProfit'), prevKpis.profit, totalProfit, 450, v => fmtCurrency.format(v));
+      animateValue(document.getElementById('kpiMargin'), prevKpis.margin, profitMargin, 450, v => `${v.toFixed(2)}%`);
+
+      prevKpis = { units: totalUnits, gross: totalGross, profit: totalProfit, margin: profitMargin };
+
+      document.getElementById('kpiCount').textContent = fmtInt.format(filtered.length);
+      document.getElementById('kpiAvgSales').textContent = fmtCurrency.format(avgSales);
+
+      // --- B. Monthly Profit Line Chart ---
+      const monthlyProfit = Array(12).fill(0);
+      for (const r of filtered) {
+        if (r.MonthNumber >= 1 && r.MonthNumber <= 12) {
+          monthlyProfit[r.MonthNumber - 1] += r.Profit;
+        }
+      }
+      let peakIdx = 0;
+      for (let i = 1; i < 12; i++) {
+        if (monthlyProfit[i] > monthlyProfit[peakIdx]) peakIdx = i;
+      }
+      document.getElementById('kpiPeakMonth').textContent =
+        filtered.length > 0 ? `${MONTH_LABELS[peakIdx]} (${fmtCompactUSD(monthlyProfit[peakIdx])})` : '-';
+
+      monthlyChart.data.datasets[0].data = monthlyProfit;
+      monthlyChart.update();
+
+      // --- C. Product Gross Sales Bar Chart (Cross-Filter Aware) ---
+      const prodAgg = {};
+      for (const r of productContextData) {
+        prodAgg[r.Product] = (prodAgg[r.Product] || 0) + r.GrossSales;
+      }
+      const sortedProds = Object.entries(prodAgg).sort((a, b) => b[1] - a[1]);
+      const pLabels = sortedProds.map(x => x[0]);
+      const pValues = sortedProds.map(x => x[1]);
+
+      const pBgColors = pLabels.map(lbl => {
+        if (state.product === "ALL") return 'rgba(242, 200, 17, 0.85)';
+        return lbl === state.product ? 'rgba(242, 200, 17, 1)' : 'rgba(100, 116, 139, 0.28)';
+      });
+      const pBorderColors = pLabels.map(lbl => {
+        if (state.product === "ALL") return '#f2c811';
+        return lbl === state.product ? '#ffffff' : 'rgba(100, 116, 139, 0.4)';
+      });
+
+      productChart.data.labels = pLabels;
+      productChart.data.datasets[0].data = pValues;
+      productChart.data.datasets[0].backgroundColor = pBgColors;
+      productChart.data.datasets[0].borderColor = pBorderColors;
+      productChart.update();
+
+      // --- D. Segment Profit Doughnut Chart ---
+      const segAgg = {};
+      for (const r of filtered) {
+        segAgg[r.Segment] = (segAgg[r.Segment] || 0) + r.Profit;
+      }
+      const sortedSegs = Object.entries(segAgg).sort((a, b) => b[1] - a[1]);
+      segmentChart.data.labels = sortedSegs.map(x => x[0]);
+      segmentChart.data.datasets[0].data = sortedSegs.map(x => Math.max(0, x[1]));
+      segmentChart.update();
+
+      // --- E. Country Profit Leaflet Map ---
+      renderCountryMap(filtered);
+
+      // --- F. Top Transactions Table ---
+      renderTopTable(filtered);
+    }
+
+    function renderTopTable(filteredData) {
+      const tbody = document.getElementById('topRecordsTbody');
+      const badge = document.getElementById('tableCountBadge');
+      const topRows = [...filteredData].sort((a, b) => b.Profit - a.Profit).slice(0, 8);
+      badge.textContent = `顯示前 ${topRows.length} 筆（共 ${fmtInt.format(filteredData.length)} 筆符合）`;
+
+      if (topRows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-slate-500">目前篩選條件下無符合的資料紀錄</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = topRows.map(r => `
+        <tr class="hover:bg-slate-800/50 transition">
+          <td class="py-2.5 px-3 font-medium text-slate-300">${r.Year} / ${MONTH_LABELS[(r.MonthNumber || 1) - 1]}</td>
+          <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-md bg-slate-800 text-amber-300 text-xs">${r.Segment}</span></td>
+          <td class="py-2.5 px-3 text-slate-300">${COUNTRY_GEO[r.Country]?.zh || r.Country}</td>
+          <td class="py-2.5 px-3 font-semibold text-pbi-gold">${r.Product}</td>
+          <td class="py-2.5 px-3 text-right tabular-nums">${fmtInt.format(Math.round(r.UnitsSold))}</td>
+          <td class="py-2.5 px-3 text-right tabular-nums text-slate-200">${fmtCurrency.format(r.GrossSales)}</td>
+          <td class="py-2.5 px-3 text-right tabular-nums font-bold ${r.Profit >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${fmtCurrency.format(r.Profit)}</td>
+        </tr>
+      `).join('');
+    }
+
+    window.filterByCountryFromMap = function(countryName) {
+      state.country = (state.country === countryName) ? "ALL" : countryName;
+      document.getElementById('countryFilter').value = state.country;
+      renderDashboard();
+    };
+
+    function renderCountryMap(filteredData) {
+      mapLayerGroup.clearLayers();
+      if (leafletMap) leafletMap.invalidateSize();
+
+      const countryAgg = {};
+      for (const r of filteredData) {
+        if (!countryAgg[r.Country]) {
+          countryAgg[r.Country] = { profit: 0, sales: 0, units: 0 };
+        }
+        countryAgg[r.Country].profit += r.Profit;
+        countryAgg[r.Country].sales += r.GrossSales;
+        countryAgg[r.Country].units += r.UnitsSold;
+      }
+
+      const entries = Object.entries(countryAgg);
+      if (entries.length === 0) return;
+
+      const maxProfit = Math.max(...entries.map(e => Math.abs(e[1].profit)), 1);
+
+      entries.forEach(([countryName, stats]) => {
+        const geo = COUNTRY_GEO[countryName];
+        if (!geo) return;
+
+        const ratio = Math.max(0.25, Math.sqrt(Math.abs(stats.profit) / maxProfit));
+        const radius = 14 + ratio * 24;
+        const isTop = stats.profit >= maxProfit * 0.75;
+        const fillColor = isTop ? '#f2c811' : '#06b6d4';
+
+        const circle = L.circleMarker([geo.lat, geo.lng], {
+          radius: radius,
+          fillColor: fillColor,
+          color: '#ffffff',
+          weight: 1.5,
+          opacity: 0.9,
+          fillOpacity: 0.65
         });
 
-        // 載入地圖底圖
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 18,
-            attribution: '© OpenStreetMap contributors'
-        }).addTo(map);
+        const marginPct = stats.sales > 0 ? ((stats.profit / stats.sales) * 100).toFixed(1) : '0.0';
+        const isSelected = state.country === countryName;
+        const popupHtml = `
+          <div style="min-width: 195px; padding: 2px;">
+            <div style="font-weight: 800; font-size: 13px; color: #f2c811; margin-bottom: 6px; border-bottom: 1px solid #334155; padding-bottom: 4px;">
+              ${geo.zh}
+            </div>
+            <div style="font-size: 12px; line-height: 1.6;">
+              <div>總利潤：<strong style="color: #10b981;">${fmtCurrency.format(stats.profit)}</strong></div>
+              <div>總銷售額：<strong style="color: #e2e8f0;">${fmtCurrency.format(stats.sales)}</strong></div>
+              <div>總銷售量：<strong style="color: #38bdf8;">${fmtInt.format(Math.round(stats.units))}</strong></div>
+              <div>平均利潤率：<strong style="color: #fbbf24;">${marginPct}%</strong></div>
+            </div>
+            <button onclick="window.filterByCountryFromMap('${countryName.replace(/'/g, "\\'")}')" style="margin-top: 8px; width: 100%; padding: 5px 8px; border-radius: 6px; background: ${isSelected ? '#f43f5e' : '#f2c811'}; color: ${isSelected ? '#fff' : '#0f172a'}; font-weight: 700; font-size: 11px; cursor: pointer; border: none;">
+              ${isSelected ? '取消篩選此國家' : '🔍 僅看此國家數據'}
+            </button>
+          </div>
+        `;
 
-        // 各國資料與精準座標點
-        const countryData = [
-            { id: "france", rank: 1, badgeClass: "rank-1", name: "France (法國)", rawName: "France", lat: 46.2276, lng: 2.2137, zoom: 5, profit: "$3,319,782.41", rawProfit: 3319782.41, share: "22.46%" },
-            { id: "canada", rank: 2, badgeClass: "rank-2", name: "Canada (加拿大)", rawName: "Canada", lat: 56.1304, lng: -106.3468, zoom: 4, profit: "$3,207,361.86", rawProfit: 3207361.86, share: "21.70%" },
-            { id: "germany", rank: 3, badgeClass: "rank-3", name: "Germany (德國)", rawName: "Germany", lat: 51.1657, lng: 10.4515, zoom: 5, profit: "$3,120,950.45", rawProfit: 3120950.45, share: "21.12%" },
-            { id: "mexico", rank: 4, badgeClass: "", name: "Mexico (墨西哥)", rawName: "Mexico", lat: 23.6345, lng: -102.5528, zoom: 5, profit: "$2,569,833.80", rawProfit: 2569833.80, share: "17.39%" },
-            { id: "usa", rank: 5, badgeClass: "", name: "United States of America (美國)", rawName: "United States of America", lat: 37.0902, lng: -95.7129, zoom: 4, profit: "$2,561,018.87", rawProfit: 2561018.87, share: "17.33%" }
-        ];
-
-        const mapMarkers = {};
-
-        // 1. 繪製地圖圓圈標記
-        countryData.forEach(item => {
-            const radius = Math.sqrt(item.rawProfit) * 220;
-
-            const circle = L.circle([item.lat, item.lng], {
-                color: '#2563eb',
-                fillColor: '#3b82f6',
-                fillOpacity: 0.5,
-                weight: 2,
-                radius: radius
-            }).addTo(map);
-
-            const popupContent = `
-                <div style="font-size:14px; padding:2px;">
-                    <strong style="color:#1e3a8a;">${item.name}</strong><br/>
-                    <span style="color:#475569;">Profit 的總和:</span> <strong>${item.profit}</strong><br/>
-                    <span style="color:#475569;">占比:</span> <strong>${item.share}</strong>
-                </div>
-            `;
-
-            circle.bindPopup(popupContent, { offset: [0, -5], autoPan: false });
-
-            circle.on('click', () => {
-                focusCountry(item.id, false);
-            });
-
-            mapMarkers[item.id] = { circle, data: item };
+        circle.bindPopup(popupHtml);
+        circle.bindTooltip(`${geo.zh}: ${fmtCompactUSD(stats.profit)}`, {
+          direction: 'top',
+          offset: [0, -6]
         });
 
-        // 2. 動態渲染表格並加入點擊事件
-        const tbody = document.getElementById('table-body');
-        countryData.forEach(item => {
-            const tr = document.createElement('tr');
-            tr.className = 'clickable-row';
-            tr.id = `row-${item.id}`;
-            tr.innerHTML = `
-                <td><span class="rank-badge ${item.badgeClass}">${item.rank}</span></td>
-                <td>${item.name}</td>
-                <td class="num-col">${item.profit}</td>
-                <td class="num-col">${item.share}</td>
-            `;
-            
-            tr.addEventListener('click', () => {
-                focusCountry(item.id, true);
-            });
-
-            tbody.appendChild(tr);
+        circle.on('click', () => {
+          circle.openPopup();
         });
 
-        // 3. 聚焦國家函數 (FlyTo Animation)
-        function focusCountry(countryId, flyMap = true) {
-            const target = mapMarkers[countryId];
-            if (!target) return;
+        circle.addTo(mapLayerGroup);
+      });
+    }
 
-            document.querySelectorAll('tbody tr').forEach(row => row.classList.remove('active-row'));
-            
-            const targetRow = document.getElementById(`row-${countryId}`);
-            if (targetRow) targetRow.classList.add('active-row');
+    // =========================================================================
+    // 7. SHEETJS BROWSER-SIDE EXCEL / CSV PARSER (AI Instant Re-render!)
+    // =========================================================================
+    function handleExcelUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
 
-            if (flyMap) {
-                map.flyTo([target.data.lat, target.data.lng], target.data.zoom, {
-                    duration: 1.2,
-                    easeLinearity: 0.25
-                });
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const firstSheetName = workbook.SheetNames[0];
+          const worksheet = workbook.Sheets[firstSheetName];
+          const jsonRows = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+
+          if (!jsonRows || jsonRows.length === 0) {
+            showToast("⚠️ 讀取失敗：Excel 工作表中沒有任何資料列。");
+            return;
+          }
+
+          const parseNum = (val) => {
+            if (typeof val === 'number') return val;
+            if (!val) return 0;
+            const cleaned = String(val).replace(/[$,\s]/g, '');
+            const num = parseFloat(cleaned);
+            return isNaN(num) ? 0 : num;
+          };
+
+          const findCol = (rowObj, candidates) => {
+            const keys = Object.keys(rowObj);
+            for (const cand of candidates) {
+              const match = keys.find(k => k.trim().toLowerCase() === cand.toLowerCase());
+              if (match !== undefined) return rowObj[match];
+            }
+            return undefined;
+          };
+
+          const parsedDataset = jsonRows.map(r => {
+            const seg = String(findCol(r, ['Segment', '市場區隔', '類別', 'Category']) || 'General').trim();
+            const cnt = String(findCol(r, ['Country', '國家', 'Region', '地區']) || 'United States of America').trim();
+            const prd = String(findCol(r, ['Product', '產品', 'Item', '商品']) || 'Product A').trim();
+            const units = parseNum(findCol(r, ['Units Sold', 'Units', '銷售量', '數量']));
+            const gross = parseNum(findCol(r, ['Gross Sales', 'Sales', 'Revenue', '銷售額', '營收']));
+            const profit = parseNum(findCol(r, ['Profit', 'Net Profit', '利潤', '獲利']));
+
+            let mNum = parseInt(findCol(r, ['Month Number', 'Month', '月份']), 10);
+            let yr = parseInt(findCol(r, ['Year', '年份', '年度']), 10);
+
+            const rawDate = findCol(r, ['Date', '日期']);
+            if ((!mNum || !yr) && rawDate) {
+              if (typeof rawDate === 'number') {
+                const d = XLSX.SSF.parse_date_code(rawDate);
+                if (d) {
+                  if (!mNum) mNum = d.m;
+                  if (!yr) yr = d.y;
+                }
+              } else {
+                const d = new Date(rawDate);
+                if (!isNaN(d.getTime())) {
+                  if (!mNum) mNum = d.getMonth() + 1;
+                  if (!yr) yr = d.getFullYear();
+                }
+              }
             }
 
-            setTimeout(() => {
-                target.circle.openPopup();
-            }, flyMap ? 800 : 0);
-        }
+            return {
+              Segment: seg,
+              Country: cnt,
+              Product: prd,
+              UnitsSold: units,
+              GrossSales: gross,
+              Profit: profit,
+              MonthNumber: (mNum >= 1 && mNum <= 12) ? mNum : 1,
+              Year: yr || new Date().getFullYear()
+            };
+          });
 
-        // 4. 重置地圖至全景視角
-        function resetMapView() {
-            document.querySelectorAll('tbody tr').forEach(row => row.classList.remove('active-row'));
-            map.closePopup();
-            map.flyTo(initialCenter, initialZoom, { duration: 1 });
+          dataset = parsedDataset;
+          state = { year: "ALL", segment: "ALL", country: "ALL", product: "ALL" };
+
+          document.getElementById('datasetSubtitle').innerHTML =
+            `資料來源：<span class="text-pbi-gold font-bold">${file.name}</span>（工作表：${firstSheetName}｜共 <span class="text-cyan-400 font-bold">${dataset.length}</span> 筆即時解析完成）`;
+
+          populateSlicers();
+          renderDashboard();
+          showToast(`✅ 成功載入 <strong>${file.name}</strong>！已即時重繪 <strong>${dataset.length}</strong> 筆數據與全部互動圖表。`);
+        } catch (err) {
+          console.error(err);
+          showToast(`❌ 解析檔案時發生錯誤：${err.message}`);
         }
-    </script>
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    // =========================================================================
+    // 8. EVENT LISTENERS & BOOTSTRAP
+    // =========================================================================
+    document.getElementById('segmentFilter').addEventListener('change', (e) => {
+      state.segment = e.target.value;
+      renderDashboard();
+    });
+
+    document.getElementById('countryFilter').addEventListener('change', (e) => {
+      state.country = e.target.value;
+      renderDashboard();
+    });
+
+    document.getElementById('clearProductBtn').addEventListener('click', () => {
+      state.product = "ALL";
+      renderDashboard();
+    });
+
+    document.getElementById('resetAllBtn').addEventListener('click', () => {
+      state = { year: "ALL", segment: "ALL", country: "ALL", product: "ALL" };
+      document.getElementById('segmentFilter').value = "ALL";
+      document.getElementById('countryFilter').value = "ALL";
+      updateYearButtonStyles();
+      renderDashboard();
+      showToast("🔄 已重設所有切片器與交叉篩選條件。");
+    });
+
+    document.getElementById('excelUploadInput').addEventListener('change', handleExcelUpload);
+
+    window.addEventListener('DOMContentLoaded', () => {
+      populateSlicers();
+      initChartsAndMap();
+      renderDashboard();
+    });
+  </script>
 </body>
 </html>
